@@ -52,6 +52,14 @@
           <Component Id="ConsoleHost" Guid="*" Win64="yes">
             <File Source="$(var.Source)\OpenConsole.exe" KeyPath="yes"/>
           </Component>
+          <?if $(sys.BUILDARCH) = x64 ?>
+          <Component Id="WinptyLibrary" Guid="*" Win64="yes">
+            <File Source="$(var.Source)\winpty.dll" KeyPath="yes"/>
+          </Component>
+          <Component Id="WinptyAgent" Guid="*" Win64="yes">
+            <File Source="$(var.Source)\winpty-agent.exe" KeyPath="yes"/>
+          </Component>
+          <?endif?>
           <Component Id="WslWatcher" Guid="*" Win64="yes">
             <File Id="WincWatch" Source="$(var.Source)\winc-watch" KeyPath="yes"/>
           </Component>
@@ -233,6 +241,9 @@
     <Feature Id="Main" Title="winc" Level="1">
       <ComponentRef Id="Application"/><ComponentRef Id="TerminalHelper"/><ComponentRef Id="InstallationKind"/>
       <ComponentRef Id="ConptyLibrary"/><ComponentRef Id="ConsoleHost"/>
+      <?if $(sys.BUILDARCH) = x64 ?>
+      <ComponentRef Id="WinptyLibrary"/><ComponentRef Id="WinptyAgent"/>
+      <?endif?>
       <ComponentRef Id="FileAssociations"/><ComponentRef Id="UrlScheme"/><ComponentRef Id="AppPath"/>
       <ComponentRef Id="CommandLine"/><ComponentRef Id="CommandLineCmd"/><ComponentRef Id="WslWatcher"/>
       <ComponentRef Id="License"/><ComponentRef Id="Notice"/><ComponentRef Id="StartMenu"/>

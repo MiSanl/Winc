@@ -512,6 +512,14 @@ Section "Winc" SEC_MAIN
   AllowSkipFiles on
   !insertmacro InstallRetrying "OpenConsole.exe"
   !insertmacro InstallRetrying "conpty.dll"
+!ifdef WITH_WINPTY
+  !insertmacro InstallRetrying "winpty.dll"
+  !insertmacro InstallRetrying "winpty-agent.exe"
+!else
+  ; An ARM64 install over an emulated x64 install shares the same directory.
+  !insertmacro DeleteRetrying "winpty.dll"
+  !insertmacro DeleteRetrying "winpty-agent.exe"
+!endif
   !insertmacro InstallRetrying "winc-watch"
   ; Earlier versions installed the remote servers here; winc now downloads the one a host needs.
   Delete "$INSTDIR\winc-server-Linux-x86_64"
@@ -629,6 +637,10 @@ Section "Uninstall"
   Delete "$INSTDIR\winc-pty.exe"
   !insertmacro DeleteRetrying "OpenConsole.exe"
   !insertmacro DeleteRetrying "conpty.dll"
+!ifdef WITH_WINPTY
+  !insertmacro DeleteRetrying "winpty.dll"
+  !insertmacro DeleteRetrying "winpty-agent.exe"
+!endif
   !insertmacro DeleteRetrying "winc-watch"
   Delete "$INSTDIR\winc.ico"
   Delete "$INSTDIR\winc-installation"

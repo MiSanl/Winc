@@ -105,19 +105,6 @@ pub fn move_to_recycle_bin(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// 系统有没有终端要用的伪终端接口（ConPTY，Windows 10 1809 起才有）。
-#[allow(unsafe_code)] // GetModuleHandleW、GetProcAddress
-pub fn has_conpty() -> bool {
-    use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
-    let name: Vec<u16> = "kernel32.dll\0".encode_utf16().collect();
-    // SAFETY: `kernel32.dll` 在每个进程中都已加载；两个名字都以 NUL 结尾，只查函数在不在。
-    unsafe {
-        let module = GetModuleHandleW(name.as_ptr());
-        !module.is_null()
-            && GetProcAddress(module, c"CreatePseudoConsole".as_ptr().cast()).is_some()
-    }
-}
-
 /// 离开当前接上的控制台；没有接上控制台时没有效果。
 #[allow(unsafe_code)] // FreeConsole
 pub fn detach_console() {

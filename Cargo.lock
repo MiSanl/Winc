@@ -3517,6 +3517,7 @@ name = "winc-pty"
 version = "0.0.0"
 dependencies = [
  "libc",
+ "libloading",
  "unicode-width",
  "vte",
  "winc-emoji",
