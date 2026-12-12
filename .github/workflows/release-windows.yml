@@ -159,6 +159,10 @@ jobs:
       - name: Fetch console host
         shell: pwsh
         run: ./release/windows/conpty.ps1 -Destination "target/$env:TARGET/release" -Target $env:TARGET
+      - name: Fetch legacy console host (x64 only)
+        if: inputs.arch == 'x64'
+        shell: pwsh
+        run: ./release/windows/winpty.ps1 -Destination "target/$env:TARGET/release" -Target $env:TARGET
       - name: Install native packaging tools
         shell: pwsh
         run: |

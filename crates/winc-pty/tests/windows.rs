@@ -1,4 +1,4 @@
-//! Windows 的端到端测试：启动真正的 `winc-pty` 在 ConPTY 中运行 `cmd.exe`，按帧还原屏幕。
+//! Windows 的端到端测试：通过真正的 `winc-pty` 运行控制台程序，按帧还原屏幕。
 
 #![allow(unsafe_code)] // 查询是否运行在 Wine 中
 #![cfg(windows)]
@@ -52,6 +52,74 @@ fn spawn_with_full_env(c: &mut Client, program: &str, args: &[&str]) {
         replay: Vec::new(),
         record: None,
     });
+}
+
+/// 用控制台程序自己读到的尺寸验证 resize；只检查帧尺寸不能发现底层伪终端没改尺寸。
+fn check_console_io(c: &mut Client, expect_winpty: bool) {
+    let script = "[Console]::WriteLine('ready'); $line = [Console]::ReadLine(); \
+        [Console]::WriteLine(('{0}:{1}x{2}' -f $line,[Console]::WindowWidth,[Console]::WindowHeight)); \
+        exit ([int][Console]::ReadLine())";
+    spawn_with_full_env(c, "powershell.exe", &["-NoProfile", "-Command", script]);
+    c.until_text("ready");
+    if expect_winpty {
+        // 即便 ConPTY 也能完成同样的 I/O，忽略强制开关不能让验证误通过。
+        let agent = powershell(&format!(
+            "(Get-CimInstance Win32_Process -Filter \"ParentProcessId={} AND Name='winpty-agent.exe'\").Name",
+            c.child.id()
+        ));
+        assert!(
+            agent.trim().eq_ignore_ascii_case("winpty-agent.exe"),
+            "未找到此辅助进程的 winpty-agent.exe"
+        );
+    }
+    let size = winc_pty::protocol::Size {
+        cols: 64,
+        rows: 12,
+        width: 512,
+        height: 192,
+    };
+    c.send(ToHelper::Resize { tab: 1, size });
+    c.send(ToHelper::Input {
+        tab: 1,
+        bytes: b"probe\r".to_vec(),
+        rest: 0,
+    });
+    c.until_text(&format!("probe:{}x{}", size.cols, size.rows));
+    c.send(ToHelper::Input {
+        tab: 1,
+        bytes: b"37\r".to_vec(),
+        rest: 0,
+    });
+    assert_eq!(c.until_exit(), 37);
+}
+
+#[test]
+fn system_conpty_works_without_winpty_files() {
+    if skip_under_wine() {
+        return;
+    }
+    // 不移动构建目录里的文件：同一轮测试可能正在验证随包发布的 ConPTY 或 winpty。
+    let dir = std::env::temp_dir().join(format!("winc-pty-system-{}", std::process::id()));
+    std::fs::create_dir(&dir).expect("创建空的辅助进程目录");
+    let helper = dir.join("winc-pty.exe");
+    std::fs::copy(env!("CARGO_BIN_EXE_winc-pty"), &helper).unwrap();
+    let mut command = std::process::Command::new(helper);
+    command.current_dir(&dir).env_remove("PATH");
+    check_console_io(&mut Client::start_command(command, &[]), false);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+#[ignore = "需要原生 Windows 和 winc-pty.exe 同目录的 winpty 运行时"]
+fn forced_winpty_console_io() {
+    assert!(!under_wine(), "winpty 验证需要原生 Windows");
+    let helper = std::path::Path::new(env!("CARGO_BIN_EXE_winc-pty"));
+    for name in ["winpty.dll", "winpty-agent.exe"] {
+        let path = helper.with_file_name(name);
+        assert!(path.is_file(), "缺少 winpty 运行时：{}", path.display());
+    }
+    let mut c = Client::start_with(&[("WINC_FORCE_WINPTY", "1")]);
+    check_console_io(&mut c, true);
 }
 
 /// 系统 `cmd.exe` 的路径。

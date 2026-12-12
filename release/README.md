@@ -121,6 +121,26 @@ portable zip are downloads only. Installs that cannot update themselves (deb, rp
 package, the portable zip) still read their platform's appcast and only notify: the update button
 opens the downloads page, or suggests `pacman -Syu` for the Arch package. `SHA256SUMS` covers the assets assembled before publication.
 
+### Windows terminal payload
+
+Both architectures ship ConPTY. The x64 NSIS, MSI and portable zip also put `winpty.dll`
+(and its matching `winpty-agent.exe`) beside `winc-pty.exe` for consoles without ConPTY.
+The pair comes unchanged from `x64/bin/` in the [official winpty 0.4.3 MSVC 2015 release](https://github.com/rprichard/winpty/releases/tag/0.4.3).
+`winpty.ps1` pins the archive SHA-256 and both extracted file hashes; `NOTICE` includes the MIT license.
+There is no native ARM64 winpty in that release. ARM64 stays ConPTY-only; bundling these files
+alone does not change Winc's minimum OS or select a terminal backend.
+
+For a local x64 test build, run this from the repository root in PowerShell (change the destination
+if Cargo used an explicit target triple). It downloads only at build/test time:
+
+```powershell
+.\release\windows\winpty.ps1 -Target x86_64-pc-windows-msvc -Destination .\target\debug
+```
+
+Use the same command with `-VerifyOnly` to check either an installed directory or an extracted zip
+offline. Release verification checks both installers and the portable layout, rejects winpty on
+ARM64 and checks that uninstall removes the pair. It does not exercise a legacy Windows console.
+
 ### Windows package managers
 
 Both read the published GitHub Release; neither is built here.

@@ -52,6 +52,7 @@ foreach ($kind in @('nsis', 'msi')) {
         foreach ($file in @('winc.exe', 'winc-pty.exe', 'conpty.dll', 'OpenConsole.exe', 'winc-installation', 'winc-watch', 'bin/winc', 'bin/winc.cmd')) {
             if (-not (Test-Path "$directory/$file")) { throw "${kind}: missing $file" }
         }
+        & "$PSScriptRoot/winpty.ps1" -Destination $directory -Target $Target -VerifyOnly
         # The remote servers are downloaded when a host needs one, not installed.
         if (Test-Path "$directory/winc-server-*") { throw "${kind}: remote servers are installed" }
         if ((Get-Content "$directory/bin/winc" -Raw) -match "`r") { throw "${kind}: bin/winc has CRLF line endings" }
@@ -205,7 +206,7 @@ foreach ($kind in @('nsis', 'msi')) {
             $uninstall = Start-Process msiexec.exe -ArgumentList "/x `"$setup`" /qn /norestart" -Wait -PassThru
         }
     }
-    foreach ($file in @('conpty.dll', 'OpenConsole.exe')) {
+    foreach ($file in @('conpty.dll', 'OpenConsole.exe', 'winpty.dll', 'winpty-agent.exe')) {
         if (Test-Path "$directory/$file") { throw "${kind}: uninstall left $file behind" }
     }
     if ((Get-CommandPath $kind) -contains "$directory\bin") { throw "${kind}: uninstall left bin on the Path" }
@@ -219,5 +220,8 @@ foreach ($kind in @('nsis', 'msi')) {
     if (Test-Path -LiteralPath $appPath) { throw "${kind}: uninstall left the App Paths entry behind" }
     if (Test-Path -LiteralPath (Join-Path $menu 'Winc.lnk')) { throw "${kind}: uninstall left the Start menu shortcut behind" }
 }
-Expand-Archive "$bundle/portable/Winc-$version-$platform-portable.zip" "$work/portable" -Force
-if ((Test-Path "$work/portable/winc-installation") -or -not (Test-Path "$work/portable/winc-pty.exe") -or -not (Test-Path "$work/portable/conpty.dll") -or -not (Test-Path "$work/portable/OpenConsole.exe") -or -not (Test-Path "$work/portable/bin/winc") -or -not (Test-Path "$work/portable/winc-watch") -or (Test-Path "$work/portable/winc-server-*") -or -not (Test-Path "$work/portable/data/README.txt")) { throw 'invalid portable layout' }
+$portable = Join-Path $work "portable-$platform"
+if (Test-Path -LiteralPath $portable) { Remove-Item -LiteralPath $portable -Recurse -Force }
+Expand-Archive "$bundle/portable/Winc-$version-$platform-portable.zip" $portable
+& "$PSScriptRoot/winpty.ps1" -Destination $portable -Target $Target -VerifyOnly
+if ((Test-Path "$portable/winc-installation") -or -not (Test-Path "$portable/winc-pty.exe") -or -not (Test-Path "$portable/conpty.dll") -or -not (Test-Path "$portable/OpenConsole.exe") -or -not (Test-Path "$portable/bin/winc") -or -not (Test-Path "$portable/winc-watch") -or (Test-Path "$portable/winc-server-*") -or -not (Test-Path "$portable/data/README.txt")) { throw 'invalid portable layout' }

@@ -77,7 +77,17 @@ impl Client {
 
     /// 同 [`Client::start`]，辅助进程的环境另外加上 `vars`。
     pub fn start_with(vars: &[(&str, &str)]) -> Client {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_winc-pty"))
+        Self::start_command(Command::new(env!("CARGO_BIN_EXE_winc-pty")), vars)
+    }
+
+    /// 从指定位置启动辅助进程，可单独设置其工作目录和搜索路径。
+    pub fn start_command(mut command: Command, vars: &[(&str, &str)]) -> Client {
+        // 默认后端不受开发者 shell 的设置影响；只有显式指定的测试才强制后端。
+        #[cfg(windows)]
+        command
+            .env_remove("WINC_FORCE_WINPTY")
+            .env_remove("WINC_SYSTEM_CONPTY");
+        let mut child = command
             .envs(vars.iter().copied())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

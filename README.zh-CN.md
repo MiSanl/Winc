@@ -145,7 +145,17 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 cargo xtask bench                   # 测启动、内存、滚动，对照性能预算
 ```
 
-在 Windows 上，运行 `cargo test --workspace --locked --no-fail-fast` 测试整个 workspace。
+在 Windows 上，运行 `cargo test --workspace --locked --no-fail-fast` 测试整个 workspace。只测默认 ConPTY 可运行 `cargo test --locked -p winc-pty --test windows`，无需安装 winpty。其中 `system_conpty_works_without_winpty_files` 只将 `winc-pty.exe` 复制到空目录，清除子进程的搜索路径 `PATH` 后运行：即使原目录安装了 winpty，也能独立验证系统 ConPTY 不依赖它。
+
+要在原生 x64 Windows 上验证旧版 winpty 后端，在仓库根目录运行以下 PowerShell 命令。脚本校验下载的运行时，并将 `winpty.dll` 和 `winpty-agent.exe` 放到 `winc-pty.exe` 旁边：
+
+```powershell
+cargo build --locked -p winc-pty
+.\release\windows\winpty.ps1 -Target x86_64-pc-windows-msvc -Destination .\target\debug
+cargo test --locked -p winc-pty --test windows -- --ignored --exact forced_winpty_console_io
+```
+
+如果自定义了 Cargo 目标目录、`--target` 或构建 profile，以测试所用 `winc-pty.exe` 的实际目录为准，不要放在 `deps` 或仅加入 `PATH`。此用例只对辅助子进程设置 `WINC_FORCE_WINPTY=1`，无需设置全局环境变量。它检查该进程确实启动了 winpty agent，并通过 PowerShell 读取输入、回报调整后的控制台尺寸和返回非零退出码。默认 `cargo test` 忽略此用例；x64 Windows CI 使用校验过的运行时另行执行。显式运行时缺少运行时会报错，不算验证通过。
 
 界面由 Rust 编写，窗口用 winit，渲染由 [CPUI](https://github.com/DEEIX-AI/cpui) 的渲染层 `cpui-render` 在 CPU 上完成。
 

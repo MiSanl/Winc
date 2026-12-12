@@ -4,7 +4,7 @@
 //! 同目录的 `OpenConsole.exe` 中运行，各系统上行为一致。文件缺失、无法加载或创建失败时使用系统
 //! 接口；环境变量 `WINC_SYSTEM_CONPTY=1` 强制使用系统接口，用于排查问题。
 //!
-//! 系统接口在运行时取：Windows 10 1809 以前没有，本程序仍能启动，新建终端时报错。
+//! 系统接口在运行时取：Windows 10 1809 以前没有，由调用方选择 winpty。
 
 use std::io;
 use std::os::windows::ffi::OsStrExt;
@@ -47,22 +47,15 @@ pub(super) struct Api {
 ///
 /// # Errors
 ///
-/// 系统没有伪终端接口时返回 [`io::ErrorKind::Unsupported`]；系统接口也创建失败时返回它的
-/// `HRESULT`。
+/// 系统接口也创建失败时返回它的 `HRESULT`。
 pub(super) unsafe fn create(
+    system: &'static Api,
     size: COORD,
     input: HANDLE,
     output: HANDLE,
     inherit_cursor: bool,
 ) -> io::Result<(&'static Api, HPCON)> {
     static BUNDLED: OnceLock<Option<Api>> = OnceLock::new();
-    static SYSTEM: OnceLock<Option<Api>> = OnceLock::new();
-    let Some(system) = SYSTEM.get_or_init(system) else {
-        return Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "终端需要 Windows 10 1809 或更高版本",
-        ));
-    };
     if let Some(api) = BUNDLED.get_or_init(load)
         // SAFETY: 调用方保证两个句柄有效。仅发布版 `conpty.dll`（由 `release/windows/conpty.ps1`
         // 锁定版本）在有预填内容时启用 `PSEUDOCONSOLE_INHERIT_CURSOR`：其 `OpenConsole.exe`
@@ -80,7 +73,12 @@ pub(super) unsafe fn create(
 }
 
 /// 取系统的伪终端接口；Windows 10 1809 以前没有，返回 `None`。
-fn system() -> Option<Api> {
+pub(super) fn system() -> Option<&'static Api> {
+    static SYSTEM: OnceLock<Option<Api>> = OnceLock::new();
+    SYSTEM.get_or_init(load_system).as_ref()
+}
+
+fn load_system() -> Option<Api> {
     // SAFETY: `kernel32.dll` 在每个进程中都已加载且不会卸载；两个名字都以 NUL 结尾，三个函数的
     // 签名见 `CreatePseudoConsole` 等的文档。
     unsafe {

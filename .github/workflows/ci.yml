@@ -244,6 +244,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Remove-Item target/debug/conpty.dll, target/debug/OpenConsole.exe
 
+      - name: Test the legacy x64 console host
+        if: runner.os == 'Windows' && runner.arch == 'X64'
+        shell: pwsh
+        run: |
+          try {
+            ./release/windows/winpty.ps1 -Destination target/debug -Target x86_64-pc-windows-msvc
+            cargo test -p winc-pty --test windows --locked -- forced_winpty_console_io --ignored --exact
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Remove-Item target/debug/winpty.dll, target/debug/winpty-agent.exe -ErrorAction SilentlyContinue
+          }
+
       # Connecting to a Windows host: the runner logs in to its own OpenSSH server once with each
       # login shell the client supports (cmd, PowerShell, and Git Bash as a POSIX shell). The
       # runner account is an administrator, so its key goes in administrators_authorized_keys.

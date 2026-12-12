@@ -145,7 +145,17 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 cargo xtask bench                   # measure startup, memory, and scrolling against budgets
 ```
 
-On Windows, use `cargo test --workspace --locked --no-fail-fast` to test the whole workspace.
+On Windows, use `cargo test --workspace --locked --no-fail-fast` to test the whole workspace. To run just the default ConPTY integration tests, use `cargo test --locked -p winc-pty --test windows`. The `system_conpty_works_without_winpty_files` regression test runs a copy of `winc-pty.exe` alone in an empty directory without a search `PATH`: system ConPTY must still work even if winpty is installed beside the original helper.
+
+To verify the legacy winpty backend on native x64 Windows, run the following in PowerShell from the repository root. The script verifies the runtime hashes and places `winpty.dll` and `winpty-agent.exe` beside `winc-pty.exe`:
+
+```powershell
+cargo build --locked -p winc-pty
+.\release\windows\winpty.ps1 -Target x86_64-pc-windows-msvc -Destination .\target\debug
+cargo test --locked -p winc-pty --test windows -- --ignored --exact forced_winpty_console_io
+```
+
+With a custom target directory, `--target` or profile, use the directory of the actual helper under test, not `deps` or a directory on `PATH`. The test sets `WINC_FORCE_WINPTY=1` on the helper process only. It checks that the helper started a winpty agent, then verifies input, the resized console dimensions reported by PowerShell, and a nonzero exit code. The default `cargo test` skips this test; x64 Windows CI runs it separately with the verified runtime. An explicit run fails if the runtime is missing.
 
 The interface is written in Rust. Windows come from winit, and rendering is done on the CPU by [CPUI](https://github.com/DEEIX-AI/cpui)'s renderer, `cpui-render`. On macOS, frames are written directly to an IOSurface.
 

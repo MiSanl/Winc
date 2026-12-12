@@ -19,10 +19,14 @@ $bundle = "$release/bundle"
 $stage = "$bundle/stage"
 $stem = "Winc-$version-$($targetInfo.Platform)"
 New-Item -ItemType Directory -Force $stage | Out-Null
-foreach ($name in @('winc.exe', 'winc-pty.exe', 'conpty.dll', 'OpenConsole.exe')) {
+$withWinpty = $Target -eq 'x86_64-pc-windows-msvc'
+$runtimeFiles = @('winc.exe', 'winc-pty.exe', 'conpty.dll', 'OpenConsole.exe')
+if ($withWinpty) { $runtimeFiles += 'winpty.dll', 'winpty-agent.exe' }
+foreach ($name in $runtimeFiles) {
     if (-not (Test-Path "$release/$name")) { throw "missing $name" }
     Copy-Item "$release/$name" "$stage/$name" -Force
 }
+& "$PSScriptRoot/winpty.ps1" -Destination $stage -Target $Target -VerifyOnly
 Copy-Item "$root/LICENSE", "$root/NOTICE", "$bundle/icons/winc.ico" $stage -Force
 # WSL runs bin/winc with sh, which rejects CRLF line endings however the source was checked out.
 New-Item -ItemType Directory -Force "$stage/bin" | Out-Null
@@ -42,7 +46,8 @@ if ($Phase -eq 'portable') {
     New-Item -ItemType Directory -Force "$stage/data" | Out-Null
     Copy-Item "$PSScriptRoot/portable-data-readme.txt" "$stage/data/README.txt" -Force
     # Enumerate the files: installer markers never enter a portable archive.
-    Compress-Archive -Path "$stage/winc.exe", "$stage/winc-pty.exe", "$stage/conpty.dll", "$stage/OpenConsole.exe", "$stage/winc-watch", "$stage/bin", "$stage/data", "$stage/LICENSE", "$stage/NOTICE", "$stage/winc.ico" -DestinationPath "$portable/$stem-portable.zip" -Force
+    $portableFiles = $runtimeFiles + @('winc-watch', 'bin', 'data', 'LICENSE', 'NOTICE', 'winc.ico')
+    Compress-Archive -Path @($portableFiles | ForEach-Object { Join-Path $stage $_ }) -DestinationPath "$portable/$stem-portable.zip" -Force
     return
 }
 
@@ -55,6 +60,7 @@ if (-not (Test-Path $makensis) -or -not (Test-Path "$wix/candle.exe")) { throw '
 $numericVersion = (($config.msiVersion.Split('.') + @('0', '0', '0', '0'))[0..3] -join '.')
 $nsis = "$bundle/nsis/$stem-setup.exe"
 $nsisArgs = @('/V2', '/INPUTCHARSET', 'UTF8', "/DVERSION=$version", "/DVIVERSION=$numericVersion", "/DSOURCE=$stage", "/DOUT_FILE=$nsis")
+if ($withWinpty) { $nsisArgs += '/DWITH_WINPTY' }
 if ($env:WINDOWS_CERTIFICATE_THUMBPRINT) { $nsisArgs += "/DSIGN_SCRIPT=$PSScriptRoot/sign.ps1" }
 & $makensis @nsisArgs "$root/release/windows/installer.nsi"
 if ($LASTEXITCODE -ne 0) { throw "makensis failed with $LASTEXITCODE" }
