@@ -211,9 +211,20 @@ impl Deploy {
             ));
         }
         let (program, values) = words.split_at(3);
+        // ssh joins the arguments after the host and passes one command line to the remote shell.
+        // Keep that command line in one OS argument: MSYS/Git for Windows otherwise removes the
+        // quotes around an empty directory argument, shifting the deployment manifest.
+        let mut remote = std::ffi::OsString::from(PROBE.join(" "));
+        for word in program {
+            remote.push(" ");
+            remote.push(word);
+        }
+        for value in values {
+            remote.push(" ");
+            remote.push(quote(value));
+        }
         let mut command = ssh(target, options);
-        command.args(PROBE).args(program);
-        command.args(values.iter().map(|word| quote(word)));
+        command.arg(remote);
         Ok(command)
     }
 }
@@ -934,12 +945,16 @@ mod tests {
         // 登录 shell 收到的前几个词不加引号，其中没有 cmd、PowerShell 或 POSIX shell 会另作
         // 解释的字符（`;` 只在 POSIX shell 和 PowerShell 中分隔命令）。
         assert_eq!(
-            args[5..11],
-            ["echo", "winc:os=%OS%", "winc:ps;", "sh", "-s", "--"]
+            args[5..],
+            [r"echo winc:os=%OS% winc:ps; sh -s -- '~/it'\''s here' 'Linux-x86_64' '0af3' '7'"]
         );
-        let special = ['\'', '"', '<', '>', '|', '&', '$', '`', '\\', '(', ')', '^'];
-        assert!(args[5..11].iter().all(|word| !word.contains(special)));
-        assert_eq!(args[11], r"'~/it'\''s here'");
+        let command = deploy("", "0af3")
+            .ssh_command(&target, Ssh::default())
+            .unwrap();
+        assert_eq!(
+            command.get_args().skip(5).collect::<Vec<_>>(),
+            ["echo winc:os=%OS% winc:ps; sh -s -- '' 'Linux-x86_64' '0af3' '7'"]
+        );
     }
 
     #[test]
