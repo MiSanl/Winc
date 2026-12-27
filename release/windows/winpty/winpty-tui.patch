@@ -1,0 +1,128 @@
+diff --git a/src/agent/Agent.cc b/src/agent/Agent.cc
+index efc3e7f..54a8606 100644
+--- a/src/agent/Agent.cc
++++ b/src/agent/Agent.cc
+@@ -48,6 +48,7 @@
+ #include "Scraper.h"
+ #include "Terminal.h"
+ #include "Win32ConsoleBuffer.h"
++#include "MsysPty.inc"
+ 
+ namespace {
+ 
+@@ -160,6 +161,8 @@ Agent::Agent(LPCWSTR controlPipeName,
+     const bool outputColor =
+         !m_plainMode || (agentFlags & WINPTY_FLAG_COLOR_ESCAPES);
+     const Coord initialSize(initialCols, initialRows);
++    m_cols = initialCols;
++    m_rows = initialRows;
+ 
+     auto primaryBuffer = openPrimaryBuffer();
+     if (m_useConerr) {
+@@ -272,7 +275,9 @@ NamedPipe &Agent::createDataServerPipe(bool write, const wchar_t *kind)
+ 
+ void Agent::onPipeIo(NamedPipe &namedPipe)
+ {
+-    if (&namedPipe == m_conoutPipe || &namedPipe == m_conerrPipe) {
++    if (m_msysOut && (&namedPipe == m_msysOut || &namedPipe == m_conoutPipe)) {
++        pumpMsysOutput();
++    } else if (&namedPipe == m_conoutPipe || &namedPipe == m_conerrPipe) {
+         autoClosePipesForShutdown();
+     } else if (&namedPipe == m_coninPipe) {
+         pollConinPipe();
+@@ -381,12 +386,40 @@ void Agent::handleStartProcessPacket(ReadBuffer &packet)
+         sui.hStdError = m_errorBuffer->conout();
+     }
+ 
++    std::wstring perl, relay;
++    std::string args;
++    HANDLE childIn = INVALID_HANDLE_VALUE, childOut = INVALID_HANDLE_VALUE;
++    if (!m_useConerr && !m_plainMode && program.empty() &&
++            msysPtyCommand(cmdline, perl, relay, args)) {
++        auto &input = createDataServerPipe(true, L"vt-in");
++        auto &output = createDataServerPipe(false, L"vt-out");
++        childIn = msysEndpoint(input, GENERIC_READ);
++        childOut = msysEndpoint(output, GENERIC_WRITE);
++        if (childIn != INVALID_HANDLE_VALUE && childOut != INVALID_HANDLE_VALUE) {
++            m_msysIn = &input;
++            m_msysOut = &output;
++            sui.dwFlags |= STARTF_USESTDHANDLES;
++            sui.hStdInput = childIn;
++            sui.hStdOutput = sui.hStdError = childOut;
++            inheritHandles = TRUE;
++            programArg = perl.c_str();
++            cmdlineV = vectorWithNulFromString(relay);
++            cmdlineArg = cmdlineV.data();
++        }
++    }
+     const BOOL success =
+         CreateProcessW(programArg, cmdlineArg, nullptr, nullptr,
+                        /*bInheritHandles=*/inheritHandles,
+                        /*dwCreationFlags=*/CREATE_UNICODE_ENVIRONMENT,
+                        envArg, cwdArg, &sui, &pi);
+     const int lastError = success ? 0 : GetLastError();
++    if (childIn != INVALID_HANDLE_VALUE) CloseHandle(childIn);
++    if (childOut != INVALID_HANDLE_VALUE) CloseHandle(childOut);
++    if (success && m_msysIn) {
++        const DWORD header[] = {m_cols, m_rows, static_cast<DWORD>(args.size())};
++        m_msysIn->write(header, sizeof(header));
++        m_msysIn->write(args.data(), args.size());
++    }
+ 
+     trace("CreateProcess: %s %u",
+           (success ? "success" : "fail"),
+@@ -421,7 +454,12 @@ void Agent::handleSetSizePacket(ReadBuffer &packet)
+     const int cols = packet.getInt32();
+     const int rows = packet.getInt32();
+     packet.assertEof();
+-    resizeWindow(cols, rows);
++    if (m_msysIn) {
++        const DWORD size[] = {0, static_cast<DWORD>(cols), static_cast<DWORD>(rows)};
++        if (!m_msysIn->isClosed()) m_msysIn->write(size, sizeof(size));
++    } else {
++        resizeWindow(cols, rows);
++    }
+     auto reply = newPacket();
+     writePacket(reply);
+ }
+@@ -429,6 +467,14 @@ void Agent::handleSetSizePacket(ReadBuffer &packet)
+ void Agent::pollConinPipe()
+ {
+     const std::string newData = m_coninPipe->readAllToString();
++    if (m_msysIn) {
++        if (!newData.empty() && !m_msysIn->isClosed()) {
++            const DWORD size = static_cast<DWORD>(newData.size());
++            m_msysIn->write(&size, sizeof(size));
++            m_msysIn->write(newData.data(), newData.size());
++        }
++        return;
++    }
+     if (hasDebugFlag("input_separated_bytes")) {
+         // This debug flag is intended to help with testing incomplete escape
+         // sequences and multibyte UTF-8 encodings.  (I wonder if the normal
+@@ -443,6 +489,10 @@ void Agent::pollConinPipe()
+ 
+ void Agent::onPollTimeout()
+ {
++    if (m_msysOut) {
++        pumpMsysOutput();
++        return;
++    }
+     m_consoleInput->updateInputFlags();
+     const bool enableMouseMode = m_consoleInput->shouldActivateTerminalMouse();
+ 
+diff --git a/src/agent/Agent.h b/src/agent/Agent.h
+index 5775e08..07cd0a4 100644
+--- a/src/agent/Agent.h
++++ b/src/agent/Agent.h
+@@ -60,6 +60,10 @@ private:
+     void handleStartProcessPacket(ReadBuffer &packet);
+     void handleSetSizePacket(ReadBuffer &packet);
+     void pollConinPipe();
++    void pumpMsysOutput();
++    NamedPipe *m_msysIn = nullptr;
++    NamedPipe *m_msysOut = nullptr;
++    DWORD m_cols = 0, m_rows = 0;
+ 
+ protected:
+     virtual void onPollTimeout() override;

@@ -2,3 +2,5 @@
 crates/winc-vim/fixtures/* linguist-generated=true
 # shell 集成脚本由 Linux、WSL 和远端主机上的 shell 读取：总以 LF 检出，Windows 上同样如此。
 crates/winc-pty/shell/* text eol=lf
+release/windows/winpty/*.patch text eol=lf whitespace=-blank-at-eol
+release/windows/winpty/*.pl text eol=lf

@@ -54,8 +54,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Windows x64 packages include winpty.dll and winpty-agent.exe from winpty 0.4.3
-(https://github.com/rprichard/winpty).
+Windows x64 packages include winpty.dll and a modified winpty-agent.exe based on
+winpty 0.4.3 (https://github.com/rprichard/winpty). The agent adds a local Git
+for Windows SSH PTY adapter. Git for Windows and Perl are not redistributed.
 
 The MIT License (MIT)
 

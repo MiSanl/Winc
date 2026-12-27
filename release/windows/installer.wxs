@@ -54,9 +54,6 @@
           <Component Id="ConptyLibrary" Guid="*" Win64="yes">
             <File Source="$(var.Source)\conpty.dll" KeyPath="yes"/>
           </Component>
-          <Component Id="ConsoleHost" Guid="*" Win64="yes">
-            <File Source="$(var.Source)\OpenConsole.exe" KeyPath="yes"/>
-          </Component>
           <?if $(sys.BUILDARCH) = x64 ?>
           <Component Id="WinptyLibrary" Guid="*" Win64="yes">
             <File Source="$(var.Source)\winpty.dll" KeyPath="yes"/>
@@ -65,6 +62,9 @@
             <File Source="$(var.Source)\winpty-agent.exe" KeyPath="yes"/>
           </Component>
           <?endif?>
+          <Component Id="ConsoleHost" Guid="*" Win64="yes">
+            <File Source="$(var.Source)\OpenConsole.exe" KeyPath="yes"/>
+          </Component>
           <Component Id="WslWatcher" Guid="*" Win64="yes">
             <File Id="WincWatch" Source="$(var.Source)\winc-watch" KeyPath="yes"/>
           </Component>

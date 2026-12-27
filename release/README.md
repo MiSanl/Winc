@@ -125,8 +125,11 @@ opens the downloads page, or suggests `pacman -Syu` for the Arch package. `SHA25
 
 Both architectures ship ConPTY. The x64 NSIS, MSI and portable zip also put `winpty.dll`
 (and its matching `winpty-agent.exe`) beside `winc-pty.exe` for consoles without ConPTY.
-The pair comes unchanged from `x64/bin/` in the [official winpty 0.4.3 MSVC 2015 release](https://github.com/rprichard/winpty/releases/tag/0.4.3).
-`winpty.ps1` pins the archive SHA-256 and both extracted file hashes; `NOTICE` includes the MIT license.
+`winpty.ps1` verifies the [official 0.4.3 DLL](https://github.com/rprichard/winpty/releases/tag/0.4.3) and
+builds a compatible agent from pinned 0.4.3 sources using MSVC. `NOTICE` includes the MIT license.
+The local [agent patch, relay and upgrade checklist](windows/winpty/README.md) live together. The relay
+is embedded, not a sidecar. Interactive Git for Windows SSH on winpty uses it by default; set
+`WINC_WINPTY_VT=0` before starting Winc to restore stock console capture.
 There is no native ARM64 winpty in that release. ARM64 stays ConPTY-only; bundling these files
 alone does not change Winc's minimum OS or select a terminal backend.
 
@@ -137,9 +140,10 @@ if Cargo used an explicit target triple). It downloads only at build/test time:
 .\release\windows\winpty.ps1 -Target x86_64-pc-windows-msvc -Destination .\target\debug
 ```
 
-Use the same command with `-VerifyOnly` to check either an installed directory or an extracted zip
-offline. Release verification checks both installers and the portable layout, rejects winpty on
-ARM64 and checks that uninstall removes the pair. It does not exercise a legacy Windows console.
+Use `-VerifyOnly` with a directory or zip and the expected `-AgentHash` SHA-256 to verify offline.
+For release builds this defaults to `target/<target>/release/winpty-agent.sha256` recorded at build time.
+Release verification checks both installers and the portable layout, rejects winpty on ARM64 and checks
+that uninstall removes the pair. It does not exercise a legacy Windows console.
 
 ### Windows package managers
 
